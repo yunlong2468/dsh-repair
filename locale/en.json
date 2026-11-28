@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Kit rescue",
+    "description": "Rescue bundle for the strict kit: diagnose encoding, syntax and manifest; strip BOMs, snapshot and restore, roll back through git, and toggle the kit off as a safe mode. Depends on nothing the kit ships."
+  }
+}

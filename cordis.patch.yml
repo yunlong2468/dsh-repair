@@ -1,0 +1,19 @@
+# The rescue bundle patch: one host row, nothing else.
+#
+# This row must load when the strict kit does not, so it declares no client half,
+# no dependencies, and no config that could go stale. Its defaults are:
+#
+#   target    the sibling `dsh-kit` checkout beside this package
+#   profile   $DSH_PROFILE_DIR (the running profile)
+#   snapshots ~/.dsh/kit-snapshots
+#
+# Point it elsewhere from the profile patch when the kit lives somewhere else:
+#
+#   - id: repair
+#     config:
+#       target: 'D:\path\to\dsh-kit'
+#       profile: 'C:\Users\you\.dsh\profiles\desktop'
+
+- insert:
+    - id: repair
+      name: '@local/dsh-repair'

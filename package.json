@@ -1,0 +1,42 @@
+{
+  "name": "@local/dsh-repair",
+  "version": "0.1.0",
+  "private": true,
+  "description": "严格指令套件的兜底修复插件：诊断 + 一键修复（编码 / 语法 / 回滚 / 快照 / 安全模式），不依赖套件本身",
+  "type": "module",
+  "exports": {
+    ".": {
+      "default": "./lib/index.js"
+    },
+    "./core": {
+      "default": "./lib/core.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "bin",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs"
+  ],
+  "bin": {
+    "dsh-kit-repair": "./bin/kit-repair.mjs"
+  },
+  "scripts": {
+    "test": "node test/run.mjs"
+  },
+  "engines": {
+    "dsh": "^0.2.3-alpha.2"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "icon": "icon.svg",
+  "license": "MIT"
+}
