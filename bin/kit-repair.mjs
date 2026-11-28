@@ -3,18 +3,18 @@
  * Standalone rescue CLI — the layer that works when DSH itself will not start.
  *
  * It shares {@link ../lib/core.js} with the running plugin, so both surfaces agree
- * on what "broken" means. Nothing here imports DSH.
+ * on what "broken" means and on what a backup contains. Nothing here imports DSH.
  *
  * Usage:
  *   node bin/kit-repair.mjs diagnose
  *   node bin/kit-repair.mjs fix-encoding
- *   node bin/kit-repair.mjs snapshot
- *   node bin/kit-repair.mjs snapshots
- *   node bin/kit-repair.mjs restore-snapshot <dir>
+ *   node bin/kit-repair.mjs backup [--label "改 persona 前"]
+ *   node bin/kit-repair.mjs backups
+ *   node bin/kit-repair.mjs restore-backup <dir>
  *   node bin/kit-repair.mjs restore-files [file ...]
  *   node bin/kit-repair.mjs safe-mode-on | safe-mode-off
  *
- * Options: --target <dir>  --profile <dir>  --snapshots <dir>  --json
+ * Options: --target <dir>  --profile <dir>  --backups <dir>  --json
  *
  * @module @local/dsh-repair/cli
  */
@@ -22,14 +22,14 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import {
+  createBackup,
   defaultTarget,
   diagnose,
   fixEncoding,
-  listSnapshots,
+  listBackups,
+  restoreBackup,
   restoreFiles,
-  restoreSnapshot,
   safeMode,
-  snapshot,
 } from '../lib/core.js';
 
 /**
@@ -78,16 +78,14 @@ function size(bytes) {
 
 const { command, rest, flags } = parseArgv(process.argv.slice(2));
 const target = typeof flags.target === 'string' ? flags.target : defaultTarget();
-const profile = typeof flags.profile === 'string'
-  ? flags.profile
-  : (process.env.DSH_PROFILE_DIR ?? '');
-const snapshotRoot = typeof flags.snapshots === 'string'
-  ? flags.snapshots
-  : join(homedir(), '.dsh', 'kit-snapshots');
+const profile = typeof flags.profile === 'string' ? flags.profile : (process.env.DSH_PROFILE_DIR ?? '');
+const backupRoot = typeof flags.backups === 'string'
+  ? flags.backups
+  : join(homedir(), '.dsh', 'kit-backups');
 const asJson = flags.json === true;
 
 /**
- * Print one report, or its JSON.
+ * Print one result, or its JSON.
  * @param {any} value - result.
  * @param {(value: any) => void} human - human renderer.
  * @returns {void}
@@ -117,9 +115,9 @@ try {
         }
         console.log(`\n${String(value.problems.length)} problem(s):`);
         for (const problem of value.problems) console.log(`  - ${problem}`);
-        console.log('\nTry: node bin/kit-repair.mjs fix-encoding   （编码类）');
-        console.log('     node bin/kit-repair.mjs restore-files   （改坏的文件，回到 HEAD）');
-        console.log('     node bin/kit-repair.mjs snapshot       （先做快照再动 git）');
+        console.log('\n先备份：node bin/kit-repair.mjs backup --label before-fix');
+        console.log('编码类：node bin/kit-repair.mjs fix-encoding');
+        console.log('改坏了：node bin/kit-repair.mjs restore-files');
       });
       process.exitCode = report.ok ? 0 : 1;
       break;
@@ -138,35 +136,57 @@ try {
       });
       break;
     }
-    case 'snapshot': {
-      const result = snapshot(target, snapshotRoot);
-      emit(result, (value) => {
-        console.log(`snapshot ${value.path}`);
-        console.log(`         ${String(value.files)} files, ${size(value.bytes)}`);
+    case 'backup': {
+      const result = createBackup(target, profile, backupRoot, {
+        label: typeof flags.label === 'string' ? flags.label : '',
+        note: typeof flags.note === 'string' ? flags.note : '',
       });
+      emit(result, (value) => {
+        console.log(`backup ${value.path}`);
+        console.log(`       kit     ${String(value.kit.files)} files, ${size(value.kit.bytes)}${value.kit.head === null ? '' : `, ${value.kit.head}`}`);
+        console.log(`       profile ${value.profile.files.length === 0 ? '(none)' : value.profile.files.join(', ')}`);
+        if (value.kit.dirty.length > 0) console.log(`       注意：套件有 ${String(value.kit.dirty.length)} 个未提交改动也一并存了`);
+      });
+      break;
+    }
+    case 'backups': {
+      const result = listBackups(backupRoot);
+      emit(result, (value) => {
+        if (value.length === 0) {
+          console.log(`No backups under ${backupRoot}`);
+          return;
+        }
+        for (const entry of value) {
+          const kind = entry.kind === 'snapshot' ? '旧快照' : (entry.label === '' ? '手动' : entry.label);
+          console.log(`${entry.at}  ${kind}  ${String(entry.files)} 文件 ${size(entry.bytes)}`
+            + (entry.head === null ? '' : `  ${entry.head}`)
+            + `  ${entry.path}`);
+        }
+      });
+      break;
+    }
+    case 'restore-backup':
+    case 'restore-snapshot': {
+      const path = rest[0];
+      if (path === undefined) throw new Error(`${command} needs a backup directory`);
+      const result = restoreBackup(target, profile, path, backupRoot);
+      emit(result, (value) => {
+        console.log(`restored ${String(value.restoredKit)} kit files from ${path}`);
+        if (value.restoredProfile.length > 0) console.log(`restored profile: ${value.restoredProfile.join(', ')}`);
+        console.log(`pre-restore backup: ${value.preBackup}`);
+        if (value.extra.length > 0) console.log(`present only in the target (kept): ${value.extra.join(', ')}`);
+      });
+      break;
+    }
+    case 'snapshot': {
+      const result = createBackup(target, profile, backupRoot, { label: 'snapshot' });
+      emit(result, (value) => console.log(`backup ${value.path}  ${String(value.kit.files)} files`));
       break;
     }
     case 'snapshots': {
-      const result = listSnapshots(snapshotRoot);
+      const result = listBackups(backupRoot);
       emit(result, (value) => {
-        if (value.length === 0) {
-          console.log(`No snapshots under ${snapshotRoot}`);
-          return;
-        }
-        for (const entry of value) console.log(`${entry.at}  ${String(entry.files)} files  ${size(entry.bytes)}  ${entry.path}`);
-      });
-      break;
-    }
-    case 'restore-snapshot': {
-      const path = rest[0];
-      if (path === undefined) throw new Error('restore-snapshot needs a snapshot directory');
-      const result = restoreSnapshot(target, path, snapshotRoot);
-      emit(result, (value) => {
-        console.log(`restored ${String(value.restored)} files from ${path}`);
-        console.log(`pre-restore snapshot: ${value.preRestore}`);
-        if (value.extra.length > 0) {
-          console.log(`present only in the target (kept): ${value.extra.join(', ')}`);
-        }
+        for (const entry of value) console.log(`${entry.at}  ${String(entry.files)} files  ${entry.path}`);
       });
       break;
     }
@@ -203,18 +223,18 @@ try {
       console.log(`dsh-kit-repair — 严格指令套件的兜底修复
 
 用法:
-  node bin/kit-repair.mjs diagnose            诊断（清单/编码/语法/git/客户端 bundle）
-  node bin/kit-repair.mjs fix-encoding        去掉 BOM，重写为纯 UTF-8（先备份）
-  node bin/kit-repair.mjs snapshot            把套件整棵树快照到 ${snapshotRoot}
-  node bin/kit-repair.mjs snapshots           列出快照
-  node bin/kit-repair.mjs restore-snapshot <dir>   还原快照（先自动做一次 pre-restore 快照）
-  node bin/kit-repair.mjs restore-files [file ...] 用 git checkout 丢弃改动
-  node bin/kit-repair.mjs safe-mode-on        从 profile 的组合包选择里移除套件（重启生效）
-  node bin/kit-repair.mjs safe-mode-off       重新加入
+  node bin/kit-repair.mjs diagnose              诊断（清单/编码/语法/git/客户端 bundle）
+  node bin/kit-repair.mjs backup [--label 说明]  备份：套件整棵树 + profile 的清单与 patch
+  node bin/kit-repair.mjs backups               历史（含旧快照），每条都可用下一条还原
+  node bin/kit-repair.mjs restore-backup <dir>  还原某个备份（先自动备份当前状态）
+  node bin/kit-repair.mjs fix-encoding          去 BOM，重写为纯 UTF-8（先备份）
+  node bin/kit-repair.mjs restore-files [file]  用 git checkout 丢弃改动
+  node bin/kit-repair.mjs safe-mode-on|off      从 profile 的组合包选择里移除/加回套件（重启生效）
 
-默认 target: ${defaultTarget()}
-当前 target: ${target}
-当前 profile: ${profile === '' ? '(未知，可加 --profile)' : profile}`);
+默认 target:   ${defaultTarget()}
+当前 target:   ${target}
+当前 profile:  ${profile === '' ? '(未知，可加 --profile)' : profile}
+备份目录:      ${backupRoot}`);
       if (command !== '') process.exitCode = 2;
     }
   }

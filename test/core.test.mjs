@@ -15,11 +15,15 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  BACKUP_META,
   bomOf,
+  createBackup,
   defaultTarget,
   diagnose,
   fixEncoding,
+  listBackups,
   listSnapshots,
+  restoreBackup,
   restoreFiles,
   restoreSnapshot,
   safeMode,
@@ -239,6 +243,80 @@ test('safe mode drops the bundle from the selection and keeps the dependency', (
 
 test('the default target is a sibling dsh-kit', () => {
   assert.match(defaultTarget(), /dsh-kit$/);
+});
+
+test('a backup set holds the package and the profile files that select it', () => {
+  const dir = fixture();
+  const profile = join(root(), 'profile');
+  mkdirSync(profile, { recursive: true });
+  writeFileSync(join(profile, 'package.json'), '{"dsh":{"profile":{"bundles":["@local/fixture"]}}}\n');
+  writeFileSync(join(profile, 'cordis.patch.yml'), '- id: x\n');
+  writeFileSync(join(profile, 'pnpm-lock.yaml'), 'lockfileVersion: 9\n');
+  const backupRoot = join(root(), 'backups');
+  const created = createBackup(dir, profile, backupRoot, { label: '改 persona 前', note: 'before edit' });
+  assert.equal(created.path.startsWith(backupRoot), true, 'one directory per backup set');
+  const meta = JSON.parse(readFileSync(join(created.path, BACKUP_META), 'utf8'));
+  assert.equal(meta.label, '改 persona 前');
+  assert.equal(meta.note, 'before edit');
+  assert.equal(meta.kit.files >= 5, true);
+  assert.deepEqual(meta.profile.files.sort(), ['cordis.patch.yml', 'package.json']);
+  assert.equal(existsSync(join(created.path, 'kit', 'lib', 'index.js')), true);
+  assert.equal(existsSync(join(created.path, 'profile', 'cordis.patch.yml')), true);
+  assert.equal(existsSync(join(created.path, 'profile', 'pnpm-lock.yaml')), false, 'lockfiles are not part of a rescue');
+  assert.equal(bomOf(readFileSync(join(created.path, BACKUP_META))), null);
+});
+
+test('two backups in the same second stay separate', () => {
+  const dir = fixture();
+  const backupRoot = join(root(), 'backups');
+  const first = createBackup(dir, '', backupRoot, { label: 'same' });
+  const second = createBackup(dir, '', backupRoot, { label: 'same' });
+  assert.notEqual(first.path, second.path);
+  assert.equal(listBackups(backupRoot).length, 2);
+});
+
+test('the history lists backups and legacy snapshots, newest first', () => {
+  const dir = fixture();
+  const backupRoot = join(root(), 'backups');
+  createBackup(dir, '', backupRoot, { label: 'first' });
+  createBackup(dir, '', backupRoot, { label: 'second' });
+  const legacy = join(backupRoot, '20000101-000000');
+  mkdirSync(join(legacy, 'lib'), { recursive: true });
+  writeFileSync(join(legacy, 'lib', 'index.js'), 'export const name = "old";\n');
+  const listed = listBackups(backupRoot);
+  assert.equal(listed.length, 3);
+  assert.equal(listed[0].label, 'second');
+  assert.equal(listed[1].label, 'first');
+  assert.equal(listed[2].kind, 'snapshot', 'a directory without metadata is still a restore source');
+});
+
+test('restoring a backup puts the package and the profile back', () => {
+  const dir = fixture();
+  const profile = join(root(), 'profile');
+  mkdirSync(profile, { recursive: true });
+  writeFileSync(join(profile, 'package.json'), '{"dsh":{"profile":{"bundles":["@local/fixture"]}}}\n');
+  writeFileSync(join(profile, 'cordis.patch.yml'), '- id: ui-chat\n');
+  const backupRoot = join(root(), 'backups');
+  const created = createBackup(dir, profile, backupRoot, { label: 'before' });
+  writeFileSync(join(dir, 'lib', 'index.js'), 'export const name = "broken";\n');
+  writeFileSync(join(profile, 'package.json'), '{"dsh":{"profile":{"bundles":[]}}}\n');
+  const restored = restoreBackup(dir, profile, created.path, backupRoot);
+  assert.equal(restored.restoredKit >= 5, true);
+  assert.deepEqual(restored.restoredProfile.sort(), ['cordis.patch.yml', 'package.json']);
+  assert.equal(readFileSync(join(dir, 'lib', 'index.js'), 'utf8').replace(/\r\n/g, '\n'), 'export const name = "fixture";\nexport function apply() {}\n');
+  assert.match(readFileSync(join(profile, 'package.json'), 'utf8'), /@local\/fixture/);
+  assert.equal(existsSync(restored.preBackup), true, 'the state before the restore is itself backed up');
+});
+
+test('pruning drops old automatic backups and keeps hand-made ones', () => {
+  const dir = fixture();
+  const backupRoot = join(root(), 'backups');
+  const manual = createBackup(dir, '', backupRoot, { label: 'keep-me' });
+  for (let index = 0; index < 24; index += 1) createBackup(dir, '', backupRoot, { label: 'auto:test' });
+  const listed = listBackups(backupRoot);
+  const automatic = listed.filter((entry) => entry.label.startsWith('auto:'));
+  assert.equal(automatic.length <= 20, true, `automatic kept: ${String(automatic.length)}`);
+  assert.equal(listed.some((entry) => entry.path === manual.path), true, 'manual history is never pruned');
 });
 
 for (const path of roots) rmSync(path, { recursive: true, force: true });
