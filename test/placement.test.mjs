@@ -73,21 +73,23 @@ test('the pill only shows in a conversation', () => {
 });
 
 test('a placement is clamped inside the window', () => {
-  assert.deepEqual(bundle.clampPlace({ x: -50, y: -50 }, SIZE, VIEW), { x: 12, y: 12 });
+  const margin = bundle.EDGE_MARGIN;
+  assert.deepEqual(bundle.clampPlace({ x: -50, y: -50 }, SIZE, VIEW), { x: margin, y: margin });
   assert.deepEqual(
     bundle.clampPlace({ x: 5000, y: 5000 }, SIZE, VIEW),
-    { x: VIEW.width - SIZE.width - 12, y: VIEW.height - SIZE.height - 12 },
+    { x: VIEW.width - SIZE.width - margin, y: VIEW.height - SIZE.height - margin },
   );
   assert.deepEqual(bundle.clampPlace({ x: 400, y: 300 }, SIZE, VIEW), { x: 400, y: 300 }, 'inside stays put');
 });
 
 test('a release near an edge snaps to it, and only then', () => {
+  const margin = bundle.EDGE_MARGIN;
   const nearRight = bundle.snapToEdge({ x: VIEW.width - SIZE.width - 20, y: 300 }, SIZE, VIEW);
   assert.equal(nearRight.edge, 'right');
-  assert.equal(nearRight.x, VIEW.width - SIZE.width - 12);
+  assert.equal(nearRight.x, VIEW.width - SIZE.width - margin);
   const nearTop = bundle.snapToEdge({ x: 400, y: 20 }, SIZE, VIEW);
   assert.equal(nearTop.edge, 'top');
-  assert.equal(nearTop.y, 12);
+  assert.equal(nearTop.y, margin);
   const middle = bundle.snapToEdge({ x: 400, y: 300 }, SIZE, VIEW);
   assert.equal(middle.edge, null, 'the middle of the screen is not an edge');
   assert.deepEqual({ x: middle.x, y: middle.y }, { x: 400, y: 300 });
@@ -96,7 +98,7 @@ test('a release near an edge snaps to it, and only then', () => {
 test('the default corner sits bottom-right, above the composer', () => {
   const place = bundle.defaultPlace(SIZE, VIEW);
   assert.equal(place.edge, 'right');
-  assert.equal(place.x, VIEW.width - SIZE.width - 12);
+  assert.equal(place.x, VIEW.width - SIZE.width - bundle.EDGE_MARGIN);
   assert.ok(place.y < VIEW.height - SIZE.height, 'above the composer');
 });
 
@@ -115,21 +117,32 @@ test('the placement survives a reload, and a broken store is harmless', () => {
 });
 
 test('the panel opens on the side of the pill and flips when there is no room', () => {
-  const rightPill = { x: VIEW.width - SIZE.width - 12, y: 300, edge: 'right' };
+  const rightPill = { x: VIEW.width - SIZE.width - bundle.EDGE_MARGIN, y: 300, edge: 'right' };
   const rightPanel = bundle.panelPlacement(rightPill, SIZE, VIEW, { width: 460, height: 420 });
-  assert.equal(rightPanel.style.right, '12px');
+  assert.equal(rightPanel.style.right, `${String(bundle.EDGE_MARGIN)}px`);
   assert.equal(rightPanel.style.left, 'auto');
-  assert.equal(rightPanel.style.top, `${String(300 + SIZE.height + 12)}px`, 'below the pill');
+  assert.equal(rightPanel.style.top, `${String(300 + SIZE.height + bundle.EDGE_MARGIN)}px`, 'below the pill');
 
-  const leftPill = { x: 12, y: 300, edge: 'left' };
+  const leftPill = { x: bundle.EDGE_MARGIN, y: 300, edge: 'left' };
   const leftPanel = bundle.panelPlacement(leftPill, SIZE, VIEW, { width: 460, height: 420 });
-  assert.equal(leftPanel.style.left, '12px', 'a left pill opens a left panel');
+  assert.equal(leftPanel.style.left, `${String(bundle.EDGE_MARGIN)}px`, 'a left pill opens a left panel');
   assert.equal(leftPanel.style.right, 'auto');
 
-  const lowPill = { x: 12, y: VIEW.height - SIZE.height - 12, edge: 'left' };
+  const lowPill = { x: bundle.EDGE_MARGIN, y: VIEW.height - SIZE.height - bundle.EDGE_MARGIN, edge: 'left' };
   const flipped = bundle.panelPlacement(lowPill, SIZE, VIEW, { width: 460, height: 420 });
   assert.equal(flipped.style.top, 'auto', 'no room below: it opens upward');
   assert.ok(Number.parseInt(flipped.style.bottom, 10) > 0);
+});
+
+test('a drop against an edge turns the pill into a dot, a drop in the middle does not', () => {
+  const dot = { width: 30, height: 30 };
+  const nearRight = bundle.afterDrop({ x: VIEW.width - dot.width - 6, y: 300 }, dot, VIEW);
+  assert.equal(nearRight.place.edge, 'right');
+  assert.equal(nearRight.collapsed, true, 'parked at the edge, so it shrinks');
+  assert.equal(nearRight.place.x + dot.width, VIEW.width - bundle.EDGE_MARGIN, 'flush against the right edge');
+  const middle = bundle.afterDrop({ x: 400, y: 300 }, dot, VIEW);
+  assert.equal(middle.place.edge, null);
+  assert.equal(middle.collapsed, false, 'left in the open, so it stays readable');
 });
 
 console.log(`\n${String(passed)} passed, ${String(failures.length)} failed`);

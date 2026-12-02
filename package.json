@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-repair",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "严格指令套件的兜底修复插件：常驻界面 + 备份/历史还原 + 诊断与一键修复（编码 / 语法 / 回滚 / 安全模式），不依赖套件本身",
   "type": "module",
