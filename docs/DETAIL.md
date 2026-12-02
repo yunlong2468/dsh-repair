@@ -110,3 +110,17 @@ node bin/kit-repair.mjs safe-mode-on|off    # 组合包选择开关（重启生�
 ## 装法
 
 它必须是一个**独立的组合包**（不是套件里的一个行），否则套件坏的时候它跟着坏。装进 profile 后，`dsh.profile.bundles` 里会多一条 `@local/dsh-repair`，且必须排在 `@local/dsh-kit` 之后（同层里后加载的行最后生效，救援行要能接管）。
+## 修复药丸：只在会话里出现，可拖拽贴边、可收纳（0.4.0）
+
+- **界面检测**：只有页面上存在 `[data-conversation-session]`（会话视图根节点）时才渲染药丸；
+  首页、设置页等没有会话的地方不显示。用 `MutationObserver` 跟随视图切换，切换后自动出现/消失。
+- **拖拽**：按住药丸拖动（位移超过 4px 才算拖，单击仍是开合面板）；拖动时 `cursor: grabbing`，
+  `touch-action: none` 保证触屏也能拖。
+- **贴边**：松手后若距离窗口任一边 ≤ 48px 就吸附到该边，位置记在 `localStorage['dsh-repair.pill']`，
+  刷新后回到原处；窗口缩放时自动夹回可视区。
+- **收纳**：双击药丸或点面板右上角「–」收成 30px 小圆点（内容只显示 ⇧）；再双击/单击展开。
+  收纳状态也存在同一个键里。
+- **面板定位**：跟随药丸所在侧（右半边靠右、左半边靠左），下方空间不足时自动翻到上方。
+
+几何计算都是纯函数（`inSessionView` / `clampPlace` / `snapToEdge` / `defaultPlace` /
+`loadPlacement` / `savePlacement` / `panelPlacement`），由 `test/placement.test.mjs` 覆盖（6 组）。
