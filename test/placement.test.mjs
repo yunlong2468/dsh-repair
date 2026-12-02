@@ -134,6 +134,26 @@ test('the panel opens on the side of the pill and flips when there is no room', 
   assert.ok(Number.parseInt(flipped.style.bottom, 10) > 0);
 });
 
+test('the dot stays flush when the shape changes', () => {
+  // The gap the person saw: the drop snapped with the expanded width, then the pill shrank,
+  // and the dot sat inset by the width difference.
+  const size = { width: 84, height: 32 };
+  const dot = bundle.DOT_SIZE;
+  const dropped = bundle.afterDrop({ x: VIEW.width - size.width - 6, y: 300 }, size, VIEW, dot);
+  assert.equal(dropped.collapsed, true);
+  assert.equal(dropped.place.x + dot.width, VIEW.width - bundle.EDGE_MARGIN, 'the dot itself is flush');
+  // Re-aligning a dot that already claims the edge is idempotent, whatever its size.
+  const realigned = bundle.alignToEdge(dropped.place, 'right', dot, VIEW);
+  assert.equal(realigned.x, dropped.place.x);
+  const leftDot = bundle.alignToEdge({ x: 200, y: 300 }, 'left', dot, VIEW);
+  assert.equal(leftDot.x, bundle.EDGE_MARGIN);
+  const topDot = bundle.alignToEdge({ x: 200, y: 300 }, 'top', dot, VIEW);
+  assert.equal(topDot.y, bundle.EDGE_MARGIN);
+  const bottomDot = bundle.alignToEdge({ x: 200, y: 300 }, 'bottom', dot, VIEW);
+  assert.equal(bottomDot.y, VIEW.height - dot.height - bundle.EDGE_MARGIN);
+  assert.equal(bundle.alignToEdge({ x: 200, y: 300 }, null, dot, VIEW).edge, null, 'no edge, no aligning');
+});
+
 test('a drop against an edge turns the pill into a dot, a drop in the middle does not', () => {
   const dot = { width: 30, height: 30 };
   const nearRight = bundle.afterDrop({ x: VIEW.width - dot.width - 6, y: 300 }, dot, VIEW);
