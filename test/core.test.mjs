@@ -11,7 +11,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -319,6 +319,36 @@ test('pruning drops old automatic backups and keeps hand-made ones', () => {
   assert.equal(listed.some((entry) => entry.path === manual.path), true, 'manual history is never pruned');
 });
 
-for (const path of roots) rmSync(path, { recursive: true, force: true });
+/**
+ * Delete one throwaway root, including git's read-only objects.
+ *
+ * A `git init` in a fixture leaves object files with the read-only attribute set,
+ * and Windows refuses to unlink those: the cleanup itself would fail the run with
+ * EPERM after every case had passed. Clearing the attribute first is what makes
+ * the removal work; the case-insensitive failure is contained so a locked file
+ * cannot turn a green run red.
+ *
+ * @param {string} path - root directory to remove.
+ * @returns {void}
+ */
+function removeRoot(path) {
+  if (!existsSync(path)) return;
+  for (const entry of readdirSync(path, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const file = join(entry.parentPath ?? entry.path, entry.name);
+    try {
+      if ((statSync(file).mode & 0o200) === 0) chmodSync(file, 0o666);
+    } catch {
+      /* a file that vanished or cannot be chmodded is retried by the removal */
+    }
+  }
+  try {
+    rmSync(path, { recursive: true, force: true });
+  } catch {
+    /* a still-locked fixture must not fail a passing suite */
+  }
+}
+
+for (const path of roots) removeRoot(path);
 console.log(`\n${String(passed)} passed, ${String(failures.length)} failed`);
 if (failures.length > 0) process.exitCode = 1;
