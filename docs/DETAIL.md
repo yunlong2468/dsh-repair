@@ -141,3 +141,22 @@ node bin/kit-repair.mjs safe-mode-on|off    # 组合包选择开关（重启生�
 样式沿用 DSH 的 --dsw-alias-* 变量并带 fallback 颜色；CSS 类名全部仍在 dshr- 前缀下，旧的 dshr-btn / dshr-close / dshr-actions / dshr-facts / dshr-switchRow 已移除。client-ping 的 ui 标记 4 → 5。
 
 测试：新增 test/panel.test.mjs（9 项）——用带状态 / effect / ref 的 React 替身驱动真实组件：初始只显示药丸；点开自动拉备份；默认视图无 JSON、无日志；还原两连击（第一次不发请求）；操作后提示条；详情展开（中文标签、短 head、日志只在详情里）；Esc 关闭；旧控件消失与新样式类存在；describeResult / describeBackup / describeBackupMeta 纯函数各分支。全套 repair 测试 34 项（8 + 17 + 9）。
+
+## 主题配色（0.4.5）
+
+0.4.4 直接用了 DSH 的语义变量，但在深色主题下选错了 token：`--dsw-alias-bg-overlay` 深色值是 neutral-bluish-700（rgb 97,102,107 中灰），面板成了灰底；主按钮又把 `--dsw-alias-brand-primary`（深色下是近白 rgb 249,250,251）当底色配白字 → 白底白字看不见。
+
+0.4.5 改为 DSH 真正成对使用的变量（real tokens from dsh-client-ui-theme/design-platform.css）：
+
+| 位置 | 变量 | 深色值 | 浅色值 |
+|---|---|---|---|
+| 面板 / 药丸底 | `--dsw-alias-bg-layer-1` | rgb(35,35,36) | 白 |
+| 卡片 / 状态条 / 瓦片 / 拉杆行 | `--dsw-alias-bg-layer-2` | rgb(44,44,46) | 白（靠边框区分） |
+| 输入框 / 日志底 | `--dsw-alias-bg-base` | rgb(21,21,23) | 白 |
+| 主按钮底 + 字 | `--dsw-alias-button-primary-fill` + `--dsw-alias-label-primary-foreground` | 近白底 + 近黑字 | 近黑底 + 白字 |
+| hover | `--dsw-alias-interactive-bg-hover` / `--dsw-alias-button-primary-hover` | rgba(255,255,255,.08) | rgba(38,49,72,.06) |
+| 开关轨道（关） | `--dsw-alias-interactive-bg-hover-accent` | rgba(255,255,255,.24) | rgba(38,49,72,.14) |
+| 警示文字 | `--dsw-alias-state-warn-label` | amber-600 | amber-600 |
+| 错误 / 成功 | `--dsw-alias-state-error-primary` / `--dsw-alias-state-success-primary` | red-400 / green-500 | red-600 / green-500 |
+
+仍全部带深色 fallback。测试：panel.test.mjs 新增一条主题配色断言（面板不用 bg-overlay、主按钮用成对的前景/底色、warn 用 label token）。预览用真实 design-platform.css 在 data-ds-dark-theme 与浅色两套下各截一张（docs/panel-v5.png / docs/panel-v5-light.png）。

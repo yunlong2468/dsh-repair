@@ -268,6 +268,20 @@ await test('the old flat-list controls are gone and the new vocabulary is in the
   }
 });
 
+await test('the colours come from the real DSH theme tokens: dark surface, paired primary button, readable warnings', () => {
+  // Dark theme: --dsw-alias-bg-overlay is neutral-700 (97,102,107) — using it as the panel made
+  // the card mid-grey. layer-1 is the real surface (35,35,36 dark / white light), layer-2 the card.
+  const panelRule = source.slice(source.indexOf('.dshr-panel{'), source.indexOf('.dshr-head{'));
+  assert.ok(panelRule.includes('background:var(--dsw-alias-bg-layer-1,'), 'panel sits on layer-1');
+  assert.equal(/\.dshr-panel\{[^}]*bg-overlay/.test(source), false, 'panel never uses bg-overlay');
+  assert.equal(/\.dshr-statusRow\{[^}]*background:var\(--dsw-alias-bg-layer-1/.test(source), false, 'status strip sits on layer-2');
+  const primaryRule = source.slice(source.indexOf('.dshr-primary{'), source.indexOf('.dshr-primary:hover'));
+  assert.ok(primaryRule.includes('background:var(--dsw-alias-button-primary-fill,'), 'primary uses the button fill token');
+  assert.ok(primaryRule.includes('color:var(--dsw-alias-label-primary-foreground,'), 'text uses the paired foreground token');
+  assert.equal(primaryRule.includes('brand-primary'), false, 'brand-primary is a text colour (white in dark), never a white-text fill');
+  assert.ok(source.includes('var(--dsw-alias-state-warn-label,'), 'warn text uses the amber label token');
+});
+
 await test('pure formatters cover success, warnings and failures', () => {
   assert.deepEqual(bundle.describeResult('diagnose', { ok: true, result: { problems: [] } }), { tone: 'ok', text: '诊断完成：套件状态正常' });
   assert.deepEqual(bundle.describeResult('diagnose', { ok: true, result: { problems: ['a', 'b'] } }), { tone: 'warn', text: '诊断完成：发现 2 个问题' });
