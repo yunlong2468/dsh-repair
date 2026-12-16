@@ -124,3 +124,20 @@ node bin/kit-repair.mjs safe-mode-on|off    # 组合包选择开关（重启生�
 
 几何计算都是纯函数（`inSessionView` / `clampPlace` / `snapToEdge` / `defaultPlace` /
 `loadPlacement` / `savePlacement` / `panelPlacement`），由 `test/placement.test.mjs` 覆盖（6 组）。
+## 面板重排（0.4.4）
+
+旧面板是一张平铺清单：原始字段（target / package / git）、一排胶囊按钮、JSON 日志、说明段落全挤在一起。0.4.4 重排为：
+
+- **状态卡**：圆点（正常 / 需处理 / 连接失败）+ 一句结论；只有存在问题时才列项目符号清单（最多 6 条）。
+- **三个快捷瓦片**：诊断「查套件健康」、去 BOM「修配置编码」、丢弃改动「撤销套件改动」——标题为主、一行说明为辅；危险色只给标题。
+- **一行「套件启用」**：标题 + 说明（关掉后重启进入安全模式），右侧仍是拉杆。
+- **备份与还原**：一行输入框 + 「立即备份」主按钮；下面是备份卡片列表（最多 5 份）：第一行是名称（手填标签 / 「还原前自动备份」等），第二行是「时间 · N 个文件 + profile M 个」。
+  - 打开面板时自动加载备份历史（不再需要点「备份历史」）。
+  - 「还原」要连点两次：第一次按钮变红字「确认还原」、整张卡片红框，5 秒不点自动取消；第二次才发 restore-backup（宿主仍会先自动备份当前状态）。
+- **一行操作结果提示**：如「诊断完成：发现 2 个问题」「已还原：40 个套件文件 + 1 个 profile 文件」；原始 JSON 只进详情。
+- **详情与上次操作**（默认折叠）：数据源、包、版本（head 截 12 位、未提交文件数，完整 hash 在 title）、上次操作 JSON、备份范围说明。
+- 头部：「收起」（收成小圆点）与「×」；Esc 关闭面板。
+
+样式沿用 DSH 的 --dsw-alias-* 变量并带 fallback 颜色；CSS 类名全部仍在 dshr- 前缀下，旧的 dshr-btn / dshr-close / dshr-actions / dshr-facts / dshr-switchRow 已移除。client-ping 的 ui 标记 4 → 5。
+
+测试：新增 test/panel.test.mjs（9 项）——用带状态 / effect / ref 的 React 替身驱动真实组件：初始只显示药丸；点开自动拉备份；默认视图无 JSON、无日志；还原两连击（第一次不发请求）；操作后提示条；详情展开（中文标签、短 head、日志只在详情里）；Esc 关闭；旧控件消失与新样式类存在；describeResult / describeBackup / describeBackupMeta 纯函数各分支。全套 repair 测试 34 项（8 + 17 + 9）。
