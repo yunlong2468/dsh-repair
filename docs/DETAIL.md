@@ -87,7 +87,7 @@ profile/…          profile 的 package.json、cordis*.yml、compatibility.json
 ## 命令
 
 ```powershell
-cd 'D:\上班的文件\科能未来金刚\普通需求专用\无限制模式\dsh-repair'
+cd 'D:\dsh-plugins\dsh-repair'
 
 node bin/kit-repair.mjs diagnose            # 清单/编码/语法/客户端 bundle/git 一次看完
 node bin/kit-repair.mjs fix-encoding        # 去 BOM（唯一会写文件的修复，且带备份）
